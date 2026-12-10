@@ -51,12 +51,24 @@ if not setting("OPENROUTER_API_KEY"):
     st.error("OPENROUTER_API_KEY is not configured.")
     st.stop()
 
-# Only free models are allowed, so the app can never bill you by accident.
-agent.MODEL = setting("OPENROUTER_MODEL")
-if not agent.MODEL.endswith(":free"):
-    st.error("OPENROUTER_MODEL must be a free model whose name ends in ':free'. "
-             "Pick one from openrouter.ai/models (filter by price: free).")
-    st.stop()
+# Only free models are used, so the app can never bill you by accident.
+@st.cache_resource(ttl=3600)
+def choose_model(key):
+    return agent.pick_free_model(key)
+
+
+manual = setting("OPENROUTER_MODEL")
+if manual:
+    if not manual.endswith(":free"):
+        st.error("OPENROUTER_MODEL must end in ':free'. Remove it to let the app pick a free model automatically.")
+        st.stop()
+    agent.MODEL = manual
+else:
+    try:
+        agent.MODEL = choose_model(setting("OPENROUTER_API_KEY"))
+    except Exception as exc:
+        st.error(f"Could not find a free OpenRouter model: {exc}")
+        st.stop()
 
 agent.init_db()
 

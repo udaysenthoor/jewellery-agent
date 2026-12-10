@@ -29,6 +29,25 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 def make_client(api_key):
     return OpenAI(api_key=api_key, base_url=OPENROUTER_BASE_URL)
 
+
+def pick_free_model(api_key):
+    """Ask OpenRouter for its model list and return the first free model that supports tools.
+
+    A model counts as free only if its prompt and completion prices are both 0
+    and its id ends with ':free'.
+    """
+    import urllib.request
+    req = urllib.request.Request(
+        OPENROUTER_BASE_URL + "/models", headers={"Authorization": f"Bearer {api_key}"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    for m in data.get("data", []):
+        price = m.get("pricing") or {}
+        free = str(price.get("prompt")) == "0" and str(price.get("completion")) == "0"
+        if free and m.get("id", "").endswith(":free") and "tools" in (m.get("supported_parameters") or []):
+            return m["id"]
+    raise RuntimeError("No free OpenRouter model with tool support was found right now.")
+
 ORDER_STATUSES = [
     "received", "design", "awaiting_deposit", "in_production",
     "quality_check", "ready", "delivered", "cancelled",
