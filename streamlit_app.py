@@ -4,7 +4,7 @@ Staff chat app for the jewellery shop agent, built with Streamlit.
 Uses the same database, tools and rules as jewellery_agent.py.
 
 Settings (Streamlit Cloud: App settings > Secrets; locally: environment variables):
-    ANTHROPIC_API_KEY   your Anthropic key
+    GROQ_API_KEY        your Groq key (console.groq.com)
     STAFF_USERS         username:password pairs, comma-separated, e.g. "ravi:StrongPass1,meena:Pass2"
 
 Run locally:
@@ -14,8 +14,8 @@ Run locally:
 import hmac
 import os
 
-import anthropic
 import streamlit as st
+from openai import APIError
 
 import jewellery_agent as agent
 
@@ -47,8 +47,8 @@ if not STAFF:
     st.error("No staff accounts configured. Add STAFF_USERS in the app secrets.")
     st.stop()
 
-if not setting("ANTHROPIC_API_KEY"):
-    st.error("ANTHROPIC_API_KEY is not configured.")
+if not setting("GROQ_API_KEY"):
+    st.error("GROQ_API_KEY is not configured.")
     st.stop()
 
 agent.init_db()
@@ -99,13 +99,13 @@ if prompt:
     with st.chat_message("user"):
         st.write(prompt)
 
-    client = anthropic.Anthropic(api_key=setting("ANTHROPIC_API_KEY"))
+    client = agent.make_client(setting("GROQ_API_KEY"))
     messages = st.session_state.api_messages
     messages.append({"role": "user", "content": prompt})
     try:
         with st.spinner("Working..."):
             answer = agent.run_turn(client, messages)
-    except anthropic.APIError:
+    except APIError:
         messages.pop()
         answer = "The agent could not respond. Please try again."
 

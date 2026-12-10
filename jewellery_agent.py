@@ -17,10 +17,16 @@ import json
 import os
 import sqlite3
 
-import anthropic
+from openai import OpenAI, APIError
 
 DB_PATH = os.environ.get("JEWELLERY_DB", "jewellery.db")
-MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5")
+# Groq model name. Change with the GROQ_MODEL setting if Groq retires this one.
+MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+
+def make_client(api_key):
+    return OpenAI(api_key=api_key, base_url=GROQ_BASE_URL)
 
 ORDER_STATUSES = [
     "received", "design", "awaiting_deposit", "in_production",
@@ -383,39 +389,56 @@ Rules you must follow:
 
 # ---------------------------------------------------------------- agent loop
 
-def run_turn(client, messages):
-    """Run one user turn, executing tools until the model gives a final answer."""
-    while True:
-        resp = client.messages.create(
-            model=MODEL, max_tokens=2048, system=SYSTEM, tools=TOOLS, messages=messages)
-        messages.append({"role": "assistant", "content": resp.content})
-        if resp.stop_reason != "tool_use":
-            return "".join(b.text for b in resp.content if b.type == "text")
+OPENAI_TOOLS = [
+    {"type": "function",
+     "function": {"name": t["name"], "description": t["description"],
+                  "parameters": t["input_schema"]}}
+    for t in TOOLS
+]
 
-        results = []
-        for block in resp.content:
-            if block.type != "tool_use":
-                continue
-            fn = TOOL_FUNCS.get(block.name)
+
+def run_turn(client, messages):
+    """Run one user turn, executing tools until the model gives a final answer.
+
+    `messages` holds the conversation without the system prompt; it is added on each call.
+    """
+    while True:
+        resp = client.chat.completions.create(
+            model=MODEL, max_tokens=2048, tools=OPENAI_TOOLS,
+            messages=[{"role": "system", "content": SYSTEM}] + messages)
+        msg = resp.choices[0].message
+        entry = {"role": "assistant", "content": msg.content or ""}
+        if msg.tool_calls:
+            entry["tool_calls"] = [
+                {"id": tc.id, "type": "function",
+                 "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
+                for tc in msg.tool_calls
+            ]
+        messages.append(entry)
+        if not msg.tool_calls:
+            return msg.content or ""
+
+        for tc in msg.tool_calls:
+            fn = TOOL_FUNCS.get(tc.function.name)
             try:
                 if fn is None:
-                    raise ValueError(f"unknown tool {block.name}")
-                out = fn(**block.input)
+                    raise ValueError(f"unknown tool {tc.function.name}")
+                args = json.loads(tc.function.arguments or "{}")
+                out = fn(**args)
             except Exception as exc:  # return errors to the model so it can recover
                 out = {"error": str(exc)}
-            results.append({
-                "type": "tool_result",
-                "tool_use_id": block.id,
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc.id,
                 "content": json.dumps(out, default=str),
             })
-        messages.append({"role": "user", "content": results})
 
 
 def main():
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        raise SystemExit("Set ANTHROPIC_API_KEY first.")
+    if not os.environ.get("GROQ_API_KEY"):
+        raise SystemExit("Set GROQ_API_KEY first.")
     init_db()
-    client = anthropic.Anthropic()
+    client = make_client(os.environ["GROQ_API_KEY"])
     messages = []
     print("Jewellery shop agent ready. Type 'exit' to quit.\n")
     while True:
@@ -430,7 +453,7 @@ def main():
         messages.append({"role": "user", "content": user})
         try:
             answer = run_turn(client, messages)
-        except anthropic.APIError as exc:
+        except APIError as exc:
             print(f"[API error] {exc}")
             messages.pop()  # drop the failed user turn so history stays valid
             continue
