@@ -4,7 +4,7 @@ Staff chat app for the jewellery shop agent, built with Streamlit.
 Uses the same database, tools and rules as jewellery_agent.py.
 
 Settings (Streamlit Cloud: App settings > Secrets; locally: environment variables):
-    GROQ_API_KEY        your Groq key (console.groq.com)
+    OPENROUTER_API_KEY  your OpenRouter key (openrouter.ai/keys)
     STAFF_USERS         username:password pairs, comma-separated, e.g. "ravi:StrongPass1,meena:Pass2"
 
 Run locally:
@@ -47,8 +47,8 @@ if not STAFF:
     st.error("No staff accounts configured. Add STAFF_USERS in the app secrets.")
     st.stop()
 
-if not setting("GROQ_API_KEY"):
-    st.error("GROQ_API_KEY is not configured.")
+if not setting("OPENROUTER_API_KEY"):
+    st.error("OPENROUTER_API_KEY is not configured.")
     st.stop()
 
 agent.init_db()
@@ -99,15 +99,15 @@ if prompt:
     with st.chat_message("user"):
         st.write(prompt)
 
-    client = agent.make_client(setting("GROQ_API_KEY"))
+    client = agent.make_client(setting("OPENROUTER_API_KEY"))
     messages = st.session_state.api_messages
     messages.append({"role": "user", "content": prompt})
     try:
         with st.spinner("Working..."):
             answer = agent.run_turn(client, messages)
-    except APIError:
+    except Exception as exc:
         messages.pop()
-        answer = "The agent could not respond. Please try again."
+        answer = f"The agent could not respond. Error: {type(exc).__name__}: {exc}"
 
     # Keep the model history short so requests stay fast and cheap.
     if len(messages) > 60:

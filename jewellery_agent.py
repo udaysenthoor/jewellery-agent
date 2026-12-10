@@ -20,13 +20,13 @@ import sqlite3
 from openai import OpenAI, APIError
 
 DB_PATH = os.environ.get("JEWELLERY_DB", "jewellery.db")
-# Groq model name. Change with the GROQ_MODEL setting if Groq retires this one.
-MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
-GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+# OpenRouter model id. Change with the OPENROUTER_MODEL setting, e.g. to any model on openrouter.ai/models.
+MODEL = os.environ.get("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 def make_client(api_key):
-    return OpenAI(api_key=api_key, base_url=GROQ_BASE_URL)
+    return OpenAI(api_key=api_key, base_url=OPENROUTER_BASE_URL)
 
 ORDER_STATUSES = [
     "received", "design", "awaiting_deposit", "in_production",
@@ -435,10 +435,10 @@ def run_turn(client, messages):
 
 
 def main():
-    if not os.environ.get("GROQ_API_KEY"):
-        raise SystemExit("Set GROQ_API_KEY first.")
+    if not os.environ.get("OPENROUTER_API_KEY"):
+        raise SystemExit("Set OPENROUTER_API_KEY first.")
     init_db()
-    client = make_client(os.environ["GROQ_API_KEY"])
+    client = make_client(os.environ["OPENROUTER_API_KEY"])
     messages = []
     print("Jewellery shop agent ready. Type 'exit' to quit.\n")
     while True:
