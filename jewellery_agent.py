@@ -20,8 +20,11 @@ import sqlite3
 from openai import OpenAI, APIError
 
 DB_PATH = os.environ.get("JEWELLERY_DB", "jewellery.db")
-# OpenRouter model id. Change with the OPENROUTER_MODEL setting, e.g. to any model on openrouter.ai/models.
+# OpenRouter model id. Must be a free model (id ends with ":free") so the app never bills you.
+# Change with the OPENROUTER_MODEL setting, e.g. to another free model from openrouter.ai/models.
 MODEL = os.environ.get("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+if not MODEL.endswith(":free"):
+    MODEL = "meta-llama/llama-3.3-70b-instruct:free"  # fall back to the free default
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
